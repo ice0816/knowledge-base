@@ -15,6 +15,7 @@ import com.sicau.iot.knowledgebase.dto.response.UserResponse;
 import com.sicau.iot.knowledgebase.entity.Article;
 import com.sicau.iot.knowledgebase.entity.ArticleTag;
 import com.sicau.iot.knowledgebase.entity.Category;
+import com.sicau.iot.knowledgebase.entity.Comment;
 import com.sicau.iot.knowledgebase.entity.Tag;
 import com.sicau.iot.knowledgebase.entity.User;
 import com.sicau.iot.knowledgebase.exception.BusinessException;
@@ -85,6 +86,7 @@ public class ArticleService {
         linkTags(id, request.getTags());
     }
 
+    @Transactional
     public void delete(Long id) {
         Article article = articleMapper.selectById(id);
         if (article == null) {
@@ -94,6 +96,8 @@ public class ArticleService {
             throw new BusinessException(ErrorCode.FORBIDDEN, "无权删除该文章");
         }
         articleMapper.deleteById(id);
+        // 逻辑删除只更新 is_deleted，不会触发外键级联，评论需显式物理删除
+        commentMapper.delete(new LambdaQueryWrapper<Comment>().eq(Comment::getArticleId, id));
     }
 
     private void validateCategory(Long categoryId) {
