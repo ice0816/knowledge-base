@@ -12,11 +12,17 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class CategoryService {
 
     private final CategoryMapper categoryMapper;
+
+    public List<CategoryResponse> list() {
+        return categoryMapper.selectWithArticleCount();
+    }
 
     public CategoryResponse create(CategoryRequest request) {
         Long count = categoryMapper.selectCount(
