@@ -1,9 +1,11 @@
 package com.sicau.iot.knowledgebase;
 
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
+@MapperScan("com.sicau.iot.knowledgebase.mapper")
 public class KnowledgeBaseApplication {
 
     public static void main(String[] args) {
