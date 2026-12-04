@@ -6,7 +6,9 @@ import com.sicau.iot.knowledgebase.dto.response.CategoryResponse;
 import com.sicau.iot.knowledgebase.service.CategoryService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -29,5 +31,11 @@ public class CategoryController {
     @GetMapping
     public ApiResponse<List<CategoryResponse>> list() {
         return ApiResponse.success(categoryService.list());
+    }
+
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
+        categoryService.delete(id);
+        return ApiResponse.success();
     }
 }
