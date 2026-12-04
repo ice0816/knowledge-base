@@ -1,0 +1,877 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "知识库系统 API",
+    "description": "知识库招新项目 RESTful 接口文档，可直接导入 Apifox 进行调试。\n\n## 通用说明\n- 服务地址：http://localhost:8080\n- 除「注册」「登录」「健康检查」外，所有接口均需请求头 `Authorization: Bearer {token}`，token 通过登录接口获取。\n- HTTP 状态码始终为 200，业务结果看响应体 `code` 字段：0 成功；40001 参数校验失败；40100 未登录或 Token 无效；40300 无权限操作；40400 资源不存在；40900 资源冲突；50000 服务器内部错误。\n- 统一响应格式：`{ code, message, data, timestamp }`，失败时 `data` 为 null。\n- 时间字段为 ISO-8601 格式（如 2026-12-04T10:30:00）。",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080",
+      "description": "本地开发环境"
+    }
+  ],
+  "tags": [
+    { "name": "认证", "description": "注册 / 登录 / 当前用户" },
+    { "name": "文章", "description": "文章的增删改查" },
+    { "name": "分类", "description": "分类管理" },
+    { "name": "标签", "description": "标签查询" },
+    { "name": "评论", "description": "评论管理" },
+    { "name": "系统", "description": "健康检查与系统信息" }
+  ],
+  "security": [
+    { "bearerAuth": [] }
+  ],
+  "paths": {
+    "/api/v1/auth/register": {
+      "post": {
+        "tags": ["认证"],
+        "summary": "用户注册",
+        "description": "无需登录。用户名唯一，密码长度 6~100 位。用户名已存在返回 40900。",
+        "operationId": "register",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/RegisterRequest" },
+              "example": {
+                "username": "zhangsan",
+                "password": "123456",
+                "email": "zhangsan@example.com"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "注册成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/UserResponse" } } }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "id": 1,
+                    "username": "zhangsan",
+                    "email": "zhangsan@example.com",
+                    "createdAt": "2026-12-04T10:00:00"
+                  },
+                  "timestamp": 1764813600000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/login": {
+      "post": {
+        "tags": ["认证"],
+        "summary": "用户登录",
+        "description": "无需登录。返回 JWT token，后续接口放入请求头 Authorization: Bearer {token}。用户名或密码错误返回 40100。",
+        "operationId": "login",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/LoginRequest" },
+              "example": {
+                "username": "zhangsan",
+                "password": "123456"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "登录成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/LoginResponse" } } }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.xxxxx",
+                    "user": {
+                      "id": 1,
+                      "username": "zhangsan",
+                      "email": "zhangsan@example.com",
+                      "createdAt": "2026-12-04T10:00:00"
+                    }
+                  },
+                  "timestamp": 1764813600000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": ["认证"],
+        "summary": "获取当前登录用户",
+        "description": "根据请求头中的 token 返回当前用户信息。",
+        "operationId": "me",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/UserResponse" } } }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "id": 1,
+                    "username": "zhangsan",
+                    "email": "zhangsan@example.com",
+                    "createdAt": "2026-12-04T10:00:00"
+                  },
+                  "timestamp": 1764813600000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/articles": {
+      "get": {
+        "tags": ["文章"],
+        "summary": "文章列表（分页）",
+        "description": "分页查询文章，固定按创建时间倒序。可选按分类或标签筛选。",
+        "operationId": "listArticles",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "页码，从 1 开始",
+            "schema": { "type": "integer", "format": "int32", "default": 1 },
+            "example": 1
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "description": "每页条数",
+            "schema": { "type": "integer", "format": "int32", "default": 10 },
+            "example": 10
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "required": false,
+            "description": "按分类 ID 筛选（可选）",
+            "schema": { "type": "integer", "format": "int64" },
+            "example": 1
+          },
+          {
+            "name": "tagId",
+            "in": "query",
+            "required": false,
+            "description": "按标签 ID 筛选（可选）",
+            "schema": { "type": "integer", "format": "int64" },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/PageResultArticleList" } } }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "list": [
+                      {
+                        "id": 1,
+                        "title": "Spring Boot 入门笔记",
+                        "authorName": "zhangsan",
+                        "categoryName": "后端开发",
+                        "tags": ["Java", "Spring Boot"],
+                        "commentCount": 2,
+                        "createdAt": "2026-12-04T10:30:00"
+                      }
+                    ],
+                    "total": 1,
+                    "page": 1,
+                    "size": 10,
+                    "totalPages": 1
+                  },
+                  "timestamp": 1764813900000
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["文章"],
+        "summary": "创建文章",
+        "description": "需要登录。data 返回新文章 ID。tags 为标签名称数组，不存在的标签会自动创建。",
+        "operationId": "createArticle",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ArticleRequest" },
+              "example": {
+                "title": "Spring Boot 入门笔记",
+                "content": "# Spring Boot\n本文记录 Spring Boot 的基础用法…",
+                "coverUrl": "https://example.com/cover/1.png",
+                "categoryId": 1,
+                "tags": ["Java", "Spring Boot"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "创建成功，data 为新文章 ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "type": "integer", "format": "int64" } } }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": 1,
+                  "timestamp": 1764813800000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/articles/{id}": {
+      "get": {
+        "tags": ["文章"],
+        "summary": "文章详情",
+        "description": "返回文章完整信息，含作者、分类、标签及评论列表。文章不存在返回 40400。",
+        "operationId": "getArticle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "文章 ID",
+            "schema": { "type": "integer", "format": "int64" },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/ArticleDetailResponse" } } }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "id": 1,
+                    "title": "Spring Boot 入门笔记",
+                    "content": "# Spring Boot\n本文记录 Spring Boot 的基础用法…",
+                    "coverUrl": "https://example.com/cover/1.png",
+                    "author": {
+                      "id": 1,
+                      "username": "zhangsan",
+                      "email": "zhangsan@example.com",
+                      "createdAt": "2026-12-01T09:00:00"
+                    },
+                    "category": { "id": 1, "name": "后端开发", "articleCount": 1 },
+                    "tags": [{ "id": 1, "name": "Java", "usageCount": 1 }],
+                    "comments": [
+                      {
+                        "id": 1,
+                        "content": "写得很清楚，学到了！",
+                        "userId": 2,
+                        "username": "lisi",
+                        "createdAt": "2026-12-04T11:00:00"
+                      }
+                    ],
+                    "commentCount": 1,
+                    "createdAt": "2026-12-04T10:30:00",
+                    "updatedAt": "2026-12-04T10:30:00"
+                  },
+                  "timestamp": 1764813900000
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["文章"],
+        "summary": "更新文章",
+        "description": "需要登录，仅作者本人可更新（否则 40300）。tags 为全量替换。文章不存在返回 40400。",
+        "operationId": "updateArticle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "文章 ID",
+            "schema": { "type": "integer", "format": "int64" },
+            "example": 1
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ArticleRequest" },
+              "example": {
+                "title": "Spring Boot 入门笔记（修订版）",
+                "content": "# Spring Boot\n更新后的正文内容…",
+                "coverUrl": "https://example.com/cover/1-new.png",
+                "categoryId": 1,
+                "tags": ["Java", "Spring Boot", "笔记"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "更新成功",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiResponseVoid" },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": null,
+                  "timestamp": 1764814000000
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["文章"],
+        "summary": "删除文章",
+        "description": "需要登录，仅作者本人可删除（否则 40300）。文章为逻辑删除；该文章下的评论会被物理删除。",
+        "operationId": "deleteArticle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "文章 ID",
+            "schema": { "type": "integer", "format": "int64" },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiResponseVoid" },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": null,
+                  "timestamp": 1764814100000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories": {
+      "get": {
+        "tags": ["分类"],
+        "summary": "分类列表",
+        "description": "返回全部分类，含每个分类下的文章数。",
+        "operationId": "listCategories",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": { "type": "array", "items": { "$ref": "#/components/schemas/CategoryResponse" } }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": [
+                    { "id": 1, "name": "后端开发", "articleCount": 3 },
+                    { "id": 2, "name": "前端开发", "articleCount": 0 }
+                  ],
+                  "timestamp": 1764814200000
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["分类"],
+        "summary": "创建分类",
+        "description": "需要登录。分类名称唯一，重复返回 40900。",
+        "operationId": "createCategory",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CategoryRequest" },
+              "example": { "name": "后端开发" }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/CategoryResponse" } } }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": { "id": 1, "name": "后端开发", "articleCount": 0 },
+                  "timestamp": 1764814300000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/categories/{id}": {
+      "delete": {
+        "tags": ["分类"],
+        "summary": "删除分类",
+        "description": "需要登录，仅创建者可删除（否则 40300）。分类下存在文章时返回 40900，无法删除。",
+        "operationId": "deleteCategory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "分类 ID",
+            "schema": { "type": "integer", "format": "int64" },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiResponseVoid" },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": null,
+                  "timestamp": 1764814400000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags": {
+      "get": {
+        "tags": ["标签"],
+        "summary": "标签列表",
+        "description": "返回全部标签，含每个标签的使用次数。",
+        "operationId": "listTags",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": { "type": "array", "items": { "$ref": "#/components/schemas/TagResponse" } }
+                      }
+                    }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": [
+                    { "id": 1, "name": "Java", "usageCount": 3 },
+                    { "id": 2, "name": "Spring Boot", "usageCount": 1 }
+                  ],
+                  "timestamp": 1764814500000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comments": {
+      "post": {
+        "tags": ["评论"],
+        "summary": "创建评论",
+        "description": "需要登录。文章不存在返回 40400。成功后文章评论数 +1。",
+        "operationId": "createComment",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/CommentRequest" },
+              "example": {
+                "content": "写得很清楚，学到了！",
+                "articleId": 1
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "创建成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/CommentResponse" } } }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "id": 1,
+                    "content": "写得很清楚，学到了！",
+                    "userId": 2,
+                    "username": "lisi",
+                    "createdAt": "2026-12-04T11:00:00"
+                  },
+                  "timestamp": 1764814600000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comments/{id}": {
+      "delete": {
+        "tags": ["评论"],
+        "summary": "删除评论",
+        "description": "需要登录。评论作者或该文章作者可删除（否则 40300）。评论不存在返回 40400。成功后文章评论数 -1。",
+        "operationId": "deleteComment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "评论 ID",
+            "schema": { "type": "integer", "format": "int64" },
+            "example": 1
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "删除成功",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiResponseVoid" },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": null,
+                  "timestamp": 1764814700000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/info": {
+      "get": {
+        "tags": ["系统"],
+        "summary": "系统信息",
+        "description": "返回应用名称、版本、Java 版本、技术栈与启动时间。",
+        "operationId": "systemInfo",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    { "$ref": "#/components/schemas/ApiResponse" },
+                    { "type": "object", "properties": { "data": { "$ref": "#/components/schemas/SystemInfoResponse" } } }
+                  ]
+                },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": {
+                    "appName": "knowledge-base",
+                    "version": "1.0.0",
+                    "javaVersion": "21.0.12",
+                    "techStack": "Spring Boot 3.2.5 + MyBatis-Plus 3.5.7 + MySQL 8.0",
+                    "startupTime": "2026-12-04T10:00:00"
+                  },
+                  "timestamp": 1764814800000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "tags": ["系统"],
+        "summary": "健康检查",
+        "description": "无需登录，用于探活。",
+        "operationId": "health",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "服务正常",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ApiResponse" },
+                "example": {
+                  "code": 0,
+                  "message": "success",
+                  "data": { "status": "UP" },
+                  "timestamp": 1764814900000
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "登录接口返回的 token，填入时无需手动加 Bearer 前缀（Apifox 会自动拼接）"
+      }
+    },
+    "schemas": {
+      "ApiResponse": {
+        "type": "object",
+        "description": "统一响应格式",
+        "properties": {
+          "code": { "type": "integer", "format": "int32", "description": "业务状态码，0 成功；40001 参数错误；40100 未登录；40300 无权限；40400 不存在；40900 冲突；50000 服务器错误" },
+          "message": { "type": "string", "description": "提示信息" },
+          "data": { "description": "业务数据，失败时为 null" },
+          "timestamp": { "type": "integer", "format": "int64", "description": "服务器时间戳（毫秒）" }
+        }
+      },
+      "ApiResponseVoid": {
+        "type": "object",
+        "description": "无业务数据的统一响应",
+        "properties": {
+          "code": { "type": "integer", "format": "int32" },
+          "message": { "type": "string" },
+          "data": { "nullable": true, "description": "固定为 null" },
+          "timestamp": { "type": "integer", "format": "int64" }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "required": ["username", "password"],
+        "properties": {
+          "username": { "type": "string", "maxLength": 50, "description": "用户名，唯一" },
+          "password": { "type": "string", "minLength": 6, "maxLength": 100, "description": "密码，6~100 位" },
+          "email": { "type": "string", "format": "email", "maxLength": 100, "description": "邮箱（可选）" }
+        }
+      },
+      "LoginRequest": {
+        "type": "object",
+        "required": ["username", "password"],
+        "properties": {
+          "username": { "type": "string", "description": "用户名" },
+          "password": { "type": "string", "description": "密码" }
+        }
+      },
+      "UserResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "username": { "type": "string" },
+          "email": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "token": { "type": "string", "description": "JWT token" },
+          "user": { "$ref": "#/components/schemas/UserResponse" }
+        }
+      },
+      "ArticleRequest": {
+        "type": "object",
+        "required": ["title", "content"],
+        "properties": {
+          "title": { "type": "string", "maxLength": 200, "description": "标题" },
+          "content": { "type": "string", "description": "正文" },
+          "coverUrl": { "type": "string", "maxLength": 500, "description": "封面地址（可选）" },
+          "categoryId": { "type": "integer", "format": "int64", "description": "分类 ID（可选）" },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "标签名称数组（可选），不存在的标签自动创建"
+          }
+        }
+      },
+      "ArticleListResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "title": { "type": "string" },
+          "authorName": { "type": "string" },
+          "categoryName": { "type": "string", "nullable": true },
+          "tags": { "type": "array", "items": { "type": "string" } },
+          "commentCount": { "type": "integer", "format": "int32" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "PageResultArticleList": {
+        "type": "object",
+        "properties": {
+          "list": { "type": "array", "items": { "$ref": "#/components/schemas/ArticleListResponse" } },
+          "total": { "type": "integer", "format": "int64", "description": "总条数" },
+          "page": { "type": "integer", "format": "int32", "description": "当前页码" },
+          "size": { "type": "integer", "format": "int32", "description": "每页条数" },
+          "totalPages": { "type": "integer", "format": "int32", "description": "总页数" }
+        }
+      },
+      "ArticleDetailResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "title": { "type": "string" },
+          "content": { "type": "string" },
+          "coverUrl": { "type": "string", "nullable": true },
+          "author": { "$ref": "#/components/schemas/UserResponse" },
+          "category": { "$ref": "#/components/schemas/CategoryResponse" },
+          "tags": { "type": "array", "items": { "$ref": "#/components/schemas/TagResponse" } },
+          "comments": { "type": "array", "items": { "$ref": "#/components/schemas/CommentResponse" } },
+          "commentCount": { "type": "integer", "format": "int32" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "updatedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "CategoryRequest": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 50, "description": "分类名称，唯一" }
+        }
+      },
+      "CategoryResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "name": { "type": "string" },
+          "articleCount": { "type": "integer", "format": "int64", "description": "分类下文章数" }
+        }
+      },
+      "TagResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "name": { "type": "string" },
+          "usageCount": { "type": "integer", "format": "int64", "description": "使用次数" }
+        }
+      },
+      "CommentRequest": {
+        "type": "object",
+        "required": ["content", "articleId"],
+        "properties": {
+          "content": { "type": "string", "description": "评论内容" },
+          "articleId": { "type": "integer", "format": "int64", "description": "文章 ID" }
+        }
+      },
+      "CommentResponse": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "content": { "type": "string" },
+          "userId": { "type": "integer", "format": "int64" },
+          "username": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "SystemInfoResponse": {
+        "type": "object",
+        "properties": {
+          "appName": { "type": "string" },
+          "version": { "type": "string" },
+          "javaVersion": { "type": "string" },
+          "techStack": { "type": "string" },
+          "startupTime": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}
