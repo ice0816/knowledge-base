@@ -2,11 +2,14 @@ package com.sicau.iot.knowledgebase.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.sicau.iot.knowledgebase.common.ErrorCode;
+import com.sicau.iot.knowledgebase.dto.request.LoginRequest;
 import com.sicau.iot.knowledgebase.dto.request.RegisterRequest;
+import com.sicau.iot.knowledgebase.dto.response.LoginResponse;
 import com.sicau.iot.knowledgebase.dto.response.UserResponse;
 import com.sicau.iot.knowledgebase.entity.User;
 import com.sicau.iot.knowledgebase.exception.BusinessException;
 import com.sicau.iot.knowledgebase.mapper.UserMapper;
+import com.sicau.iot.knowledgebase.util.JwtUtil;
 import com.sicau.iot.knowledgebase.util.PasswordUtil;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -18,6 +21,21 @@ public class AuthService {
 
     private final UserMapper userMapper;
     private final PasswordUtil passwordUtil;
+    private final JwtUtil jwtUtil;
+
+    public LoginResponse login(LoginRequest request) {
+        User user = userMapper.selectOne(
+                new LambdaQueryWrapper<User>().eq(User::getUsername, request.getUsername()));
+        if (user == null || !passwordUtil.matches(request.getPassword(), user.getPassword())) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户名或密码错误");
+        }
+
+        String token = jwtUtil.generateToken(user.getId(), user.getUsername());
+        return LoginResponse.builder()
+                .token(token)
+                .user(toResponse(user))
+                .build();
+    }
 
     public UserResponse register(RegisterRequest request) {
         Long count = userMapper.selectCount(
