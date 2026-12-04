@@ -6,17 +6,23 @@ import com.sicau.iot.knowledgebase.common.ErrorCode;
 import com.sicau.iot.knowledgebase.common.PageResult;
 import com.sicau.iot.knowledgebase.common.UserContext;
 import com.sicau.iot.knowledgebase.dto.request.ArticleRequest;
+import com.sicau.iot.knowledgebase.dto.response.ArticleDetailResponse;
 import com.sicau.iot.knowledgebase.dto.response.ArticleListResponse;
 import com.sicau.iot.knowledgebase.dto.response.ArticleTagPair;
+import com.sicau.iot.knowledgebase.dto.response.CategoryResponse;
+import com.sicau.iot.knowledgebase.dto.response.UserResponse;
 import com.sicau.iot.knowledgebase.entity.Article;
 import com.sicau.iot.knowledgebase.entity.ArticleTag;
 import com.sicau.iot.knowledgebase.entity.Category;
 import com.sicau.iot.knowledgebase.entity.Tag;
+import com.sicau.iot.knowledgebase.entity.User;
 import com.sicau.iot.knowledgebase.exception.BusinessException;
 import com.sicau.iot.knowledgebase.mapper.ArticleMapper;
 import com.sicau.iot.knowledgebase.mapper.ArticleTagMapper;
 import com.sicau.iot.knowledgebase.mapper.CategoryMapper;
+import com.sicau.iot.knowledgebase.mapper.CommentMapper;
 import com.sicau.iot.knowledgebase.mapper.TagMapper;
+import com.sicau.iot.knowledgebase.mapper.UserMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -36,6 +42,8 @@ public class ArticleService {
     private final ArticleTagMapper articleTagMapper;
     private final CategoryMapper categoryMapper;
     private final TagMapper tagMapper;
+    private final UserMapper userMapper;
+    private final CommentMapper commentMapper;
 
     @Transactional
     public Long create(ArticleRequest request) {
@@ -85,6 +93,49 @@ public class ArticleService {
                     record.setTags(tagNames.getOrDefault(record.getId(), List.of())));
         }
         return PageResult.of(records, mpPage.getTotal(), page, size);
+    }
+
+    public ArticleDetailResponse detail(Long id) {
+        Article article = articleMapper.selectById(id);
+        if (article == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "文章不存在");
+        }
+
+        User authorEntity = userMapper.selectById(article.getAuthorId());
+        UserResponse author = UserResponse.builder()
+                .id(authorEntity.getId())
+                .username(authorEntity.getUsername())
+                .email(authorEntity.getEmail())
+                .createdAt(authorEntity.getCreatedAt())
+                .build();
+
+        CategoryResponse category = null;
+        if (article.getCategoryId() != null) {
+            Category categoryEntity = categoryMapper.selectById(article.getCategoryId());
+            if (categoryEntity != null) {
+                long articleCount = articleMapper.selectCount(
+                        new LambdaQueryWrapper<Article>().eq(Article::getCategoryId, categoryEntity.getId()));
+                category = CategoryResponse.builder()
+                        .id(categoryEntity.getId())
+                        .name(categoryEntity.getName())
+                        .articleCount(articleCount)
+                        .build();
+            }
+        }
+
+        return ArticleDetailResponse.builder()
+                .id(article.getId())
+                .title(article.getTitle())
+                .content(article.getContent())
+                .coverUrl(article.getCoverUrl())
+                .author(author)
+                .category(category)
+                .tags(articleMapper.selectTagsWithUsageByArticleId(id))
+                .comments(commentMapper.selectByArticleId(id))
+                .commentCount(article.getCommentCount())
+                .createdAt(article.getCreatedAt())
+                .updatedAt(article.getUpdatedAt())
+                .build();
     }
 
     private Tag findOrCreateTag(String name) {

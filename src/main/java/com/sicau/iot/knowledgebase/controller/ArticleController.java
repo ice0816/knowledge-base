@@ -3,11 +3,13 @@ package com.sicau.iot.knowledgebase.controller;
 import com.sicau.iot.knowledgebase.common.ApiResponse;
 import com.sicau.iot.knowledgebase.common.PageResult;
 import com.sicau.iot.knowledgebase.dto.request.ArticleRequest;
+import com.sicau.iot.knowledgebase.dto.response.ArticleDetailResponse;
 import com.sicau.iot.knowledgebase.dto.response.ArticleListResponse;
 import com.sicau.iot.knowledgebase.service.ArticleService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -33,5 +35,10 @@ public class ArticleController {
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Long tagId) {
         return ApiResponse.success(articleService.list(page, size, categoryId, tagId));
+    }
+
+    @GetMapping("/{id}")
+    public ApiResponse<ArticleDetailResponse> detail(@PathVariable Long id) {
+        return ApiResponse.success(articleService.detail(id));
     }
 }
