@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.sicau.iot.knowledgebase.mapper.TagMapper">
+
+    <select id="selectWithUsageCount" resultType="com.sicau.iot.knowledgebase.dto.response.TagResponse">
+        SELECT t.id,
+               t.name,
+               COUNT(a.id) AS usage_count
+        FROM tags t
+        LEFT JOIN article_tags at ON at.tag_id = t.id
+        LEFT JOIN articles a ON a.id = at.article_id AND a.is_deleted = 0
+        GROUP BY t.id, t.name
+        ORDER BY t.id
+    </select>
+
+</mapper>
