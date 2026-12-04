@@ -55,4 +55,27 @@ public class CommentService {
                 .createdAt(comment.getCreatedAt())
                 .build();
     }
+
+    @Transactional
+    public void delete(Long id) {
+        Comment comment = commentMapper.selectById(id);
+        if (comment == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "评论不存在");
+        }
+
+        Long userId = UserContext.getUserId();
+        boolean isCommentAuthor = comment.getUserId().equals(userId);
+        if (!isCommentAuthor) {
+            Article article = articleMapper.selectById(comment.getArticleId());
+            boolean isArticleAuthor = article != null && article.getAuthorId().equals(userId);
+            if (!isArticleAuthor) {
+                throw new BusinessException(ErrorCode.FORBIDDEN, "无权删除该评论");
+            }
+        }
+
+        commentMapper.deleteById(id);
+        articleMapper.update(null, new LambdaUpdateWrapper<Article>()
+                .eq(Article::getId, comment.getArticleId())
+                .setSql("comment_count = comment_count - 1"));
+    }
 }
