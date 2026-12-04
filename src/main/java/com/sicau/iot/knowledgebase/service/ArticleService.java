@@ -1,9 +1,13 @@
 package com.sicau.iot.knowledgebase.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.sicau.iot.knowledgebase.common.ErrorCode;
+import com.sicau.iot.knowledgebase.common.PageResult;
 import com.sicau.iot.knowledgebase.common.UserContext;
 import com.sicau.iot.knowledgebase.dto.request.ArticleRequest;
+import com.sicau.iot.knowledgebase.dto.response.ArticleListResponse;
+import com.sicau.iot.knowledgebase.dto.response.ArticleTagPair;
 import com.sicau.iot.knowledgebase.entity.Article;
 import com.sicau.iot.knowledgebase.entity.ArticleTag;
 import com.sicau.iot.knowledgebase.entity.Category;
@@ -19,7 +23,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -63,6 +70,21 @@ public class ArticleService {
             }
         }
         return article.getId();
+    }
+
+    public PageResult<ArticleListResponse> list(int page, int size, Long categoryId, Long tagId) {
+        Page<ArticleListResponse> mpPage = new Page<>(page, size);
+        articleMapper.selectArticlePage(mpPage, categoryId, tagId);
+        List<ArticleListResponse> records = mpPage.getRecords();
+        if (!records.isEmpty()) {
+            List<Long> articleIds = records.stream().map(ArticleListResponse::getId).toList();
+            Map<Long, List<String>> tagNames = articleMapper.selectTagPairsByArticleIds(articleIds).stream()
+                    .collect(Collectors.groupingBy(ArticleTagPair::getArticleId,
+                            Collectors.mapping(ArticleTagPair::getName, Collectors.toList())));
+            records.forEach(record ->
+                    record.setTags(tagNames.getOrDefault(record.getId(), List.of())));
+        }
+        return PageResult.of(records, mpPage.getTotal(), page, size);
     }
 
     private Tag findOrCreateTag(String name) {
