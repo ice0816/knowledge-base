@@ -1,6 +1,7 @@
 package com.sicau.iot.knowledgebase.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.sicau.iot.knowledgebase.common.ErrorCode;
 import com.sicau.iot.knowledgebase.common.PageResult;
@@ -47,12 +48,7 @@ public class ArticleService {
 
     @Transactional
     public Long create(ArticleRequest request) {
-        if (request.getCategoryId() != null) {
-            Category category = categoryMapper.selectById(request.getCategoryId());
-            if (category == null) {
-                throw new BusinessException(ErrorCode.NOT_FOUND, "分类不存在");
-            }
-        }
+        validateCategory(request.getCategoryId());
 
         Article article = new Article();
         article.setTitle(request.getTitle());
@@ -62,22 +58,59 @@ public class ArticleService {
         article.setAuthorId(UserContext.getUserId());
         articleMapper.insert(article);
 
-        if (request.getTags() != null) {
-            Set<Long> linkedTagIds = new HashSet<>();
-            for (String rawName : request.getTags()) {
-                if (rawName == null || rawName.isBlank()) {
-                    continue;
-                }
-                Tag tag = findOrCreateTag(rawName.trim());
-                if (linkedTagIds.add(tag.getId())) {
-                    ArticleTag articleTag = new ArticleTag();
-                    articleTag.setArticleId(article.getId());
-                    articleTag.setTagId(tag.getId());
-                    articleTagMapper.insert(articleTag);
-                }
+        linkTags(article.getId(), request.getTags());
+        return article.getId();
+    }
+
+    @Transactional
+    public void update(Long id, ArticleRequest request) {
+        Article article = articleMapper.selectById(id);
+        if (article == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "文章不存在");
+        }
+        if (!article.getAuthorId().equals(UserContext.getUserId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权修改该文章");
+        }
+        validateCategory(request.getCategoryId());
+
+        articleMapper.update(null, new LambdaUpdateWrapper<Article>()
+                .eq(Article::getId, id)
+                .set(Article::getTitle, request.getTitle())
+                .set(Article::getContent, request.getContent())
+                .set(Article::getCoverUrl, request.getCoverUrl())
+                .set(Article::getCategoryId, request.getCategoryId()));
+
+        articleTagMapper.delete(
+                new LambdaQueryWrapper<ArticleTag>().eq(ArticleTag::getArticleId, id));
+        linkTags(id, request.getTags());
+    }
+
+    private void validateCategory(Long categoryId) {
+        if (categoryId != null) {
+            Category category = categoryMapper.selectById(categoryId);
+            if (category == null) {
+                throw new BusinessException(ErrorCode.NOT_FOUND, "分类不存在");
             }
         }
-        return article.getId();
+    }
+
+    private void linkTags(Long articleId, List<String> tags) {
+        if (tags == null) {
+            return;
+        }
+        Set<Long> linkedTagIds = new HashSet<>();
+        for (String rawName : tags) {
+            if (rawName == null || rawName.isBlank()) {
+                continue;
+            }
+            Tag tag = findOrCreateTag(rawName.trim());
+            if (linkedTagIds.add(tag.getId())) {
+                ArticleTag articleTag = new ArticleTag();
+                articleTag.setArticleId(articleId);
+                articleTag.setTagId(tag.getId());
+                articleTagMapper.insert(articleTag);
+            }
+        }
     }
 
     public PageResult<ArticleListResponse> list(int page, int size, Long categoryId, Long tagId) {
