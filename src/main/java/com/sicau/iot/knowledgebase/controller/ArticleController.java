@@ -8,6 +8,7 @@ import com.sicau.iot.knowledgebase.dto.response.ArticleListResponse;
 import com.sicau.iot.knowledgebase.service.ArticleService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,6 +47,12 @@ public class ArticleController {
     @PutMapping("/{id}")
     public ApiResponse<Void> update(@PathVariable Long id, @Valid @RequestBody ArticleRequest request) {
         articleService.update(id, request);
+        return ApiResponse.success();
+    }
+
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable Long id) {
+        articleService.delete(id);
         return ApiResponse.success();
     }
 }

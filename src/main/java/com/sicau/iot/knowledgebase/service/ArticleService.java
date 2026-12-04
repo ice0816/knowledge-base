@@ -85,6 +85,17 @@ public class ArticleService {
         linkTags(id, request.getTags());
     }
 
+    public void delete(Long id) {
+        Article article = articleMapper.selectById(id);
+        if (article == null) {
+            throw new BusinessException(ErrorCode.NOT_FOUND, "文章不存在");
+        }
+        if (!article.getAuthorId().equals(UserContext.getUserId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN, "无权删除该文章");
+        }
+        articleMapper.deleteById(id);
+    }
+
     private void validateCategory(Long categoryId) {
         if (categoryId != null) {
             Category category = categoryMapper.selectById(categoryId);
