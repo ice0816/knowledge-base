@@ -2,6 +2,7 @@ package com.sicau.iot.knowledgebase.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.sicau.iot.knowledgebase.common.ErrorCode;
+import com.sicau.iot.knowledgebase.common.UserContext;
 import com.sicau.iot.knowledgebase.dto.request.LoginRequest;
 import com.sicau.iot.knowledgebase.dto.request.RegisterRequest;
 import com.sicau.iot.knowledgebase.dto.response.LoginResponse;
@@ -35,6 +36,14 @@ public class AuthService {
                 .token(token)
                 .user(toResponse(user))
                 .build();
+    }
+
+    public UserResponse me() {
+        User user = userMapper.selectById(UserContext.getUserId());
+        if (user == null) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED, "用户不存在");
+        }
+        return toResponse(user);
     }
 
     public UserResponse register(RegisterRequest request) {
